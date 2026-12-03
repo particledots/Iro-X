@@ -7,9 +7,9 @@ and will be marked as modified as soon as the firmware is changed.
 Iro-x is an effect: it processes the audio of a Logic track. It makes no sound by itself and plays no notes.
 
 ## Status
-Version 1.0.0, Milestone 2 (the finished plugin): the Iroi effects chain follows Logic's tempo, rings out past the end
-of a region (tail length 12 s), has a working Randomise button and its final window. Milestones 0 and 1 passed in Logic
-on the M4 Mac mini and Milestone 2 passed on both Macs (see Test history). The project is complete.
+Version 1.1.0: a new look for the window ("gold sections", approved Dec 3, 2026). Only the look changed: the controls,
+their names, ranges and order, the sound and saved projects are those of 1.0.0. The automatic tests pass in the
+workspace; the test in Logic on the Intel Mac is still to come. Version 1.0.0 passed on both Macs (see Test history).
 
 ## Install
 1. Download `Iro-x-macOS` from the latest run's Artifacts (GitHub, Actions tab) and unzip it.
@@ -47,9 +47,14 @@ their place.
   that ring much longer or on purpose for ever (reverb Decay at full with Spacetime at either end, echo Repeats above
   about 0.95 with long times, resonator Feedback above about 0.85): no number covers those; the sound goes on while
   Logic keeps playing and is cut at the end of the 12 s only when Logic bounces or stops.
-- **Window.** Dark, one colour per section (Filter + VCA, Resonator, Echo, Ambience, Modulation), size 75 to 150 %. The
-  faders show your settings; the modulation moves the sound, not the faders (decided with Bryn on Nov 11, 2026). The top
-  line shows the tempo Logic gives the plugin.
+- **Window.** Black with gold hairline frames, cream knobs in gold arcs, blue lamps for what is on or chosen; size 75 to
+  150 %. The signal path at the top shows Input, Resonator, Echo, Ambience and Output; click 1 to 4 on it to place the
+  Filter + VCA. The filter Mode is chosen by its lamp. Mod and Rnd are thin bars that you drag sideways. A solid line
+  shows that Modulation reaches the four effect sections (by each Mod amount), a dotted line that Randomise reaches all
+  five (by each Rnd amount). The knobs show your settings; the modulation moves the sound, not the knobs. The bottom
+  line shows the tempo Logic gives the plugin. The fonts are Space Grotesk and Marcellus (SIL Open Font License).
+  Typing into a value works as in 1.0.0: the number is read on the control's 0 to 1 scale (0.5 gives 50 %, 50 gives
+  100 %); Input and Output level are typed in dB.
 
 ## Source and licence
 - `third_party/iroi-firmware`: Befaco's Iroi source, GPL-3.0 (`SOURCE.txt` names the exact commit). Two small bug
@@ -71,6 +76,9 @@ firmware never uses it). The parameter names and order from Milestone 1 are unch
 added at the end.
 
 ## Test history
+- Version 1.1.0 (new look), Dec 3, 2026, automatic tests in the workspace: plugin test passed, 89 checks (new: every
+  control present and working, title inside its area in the drawn pixels at five window widths, every text fits, the
+  30-a-second update much lighter than drawing the whole window); engine test passed on x86. Test in Logic: to come.
 - Milestone 0, Nov 10, 2026: automatic plugin test passes (23 checks: effect type, stereo and mono layouts, audio
   unchanged at 44.1, 48 and 96 kHz, saving and loading, window drawn). 
 - Milestone 0, Nov 11, 2026: test in Logic 11.2 on the M4 Mac mini (macOS Tahoe): passed, 8 of 8 checks (install, appears and loads under Audio FX, audio unchanged, window text correct, survives save and reopen, uninstall removes it). Intel Mac not tested.

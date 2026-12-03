@@ -6,6 +6,7 @@
 // With a folder as the first argument it also writes a picture of the window there (PNG).
 // Not part of the download. Build with -DIROX_BUILD_PLUGIN_TEST=ON (see CMakeLists.txt).
 #include <juce_audio_utils/juce_audio_utils.h>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <vector>
@@ -49,6 +50,208 @@ juce::AudioProcessor::BusesLayout layout (const juce::AudioChannelSet& in, const
     l.inputBuses.add (in);
     l.outputBuses.add (out);
     return l;
+}
+
+// ---- the window ----
+juce::Component* findById (juce::Component& c, const juce::String& id)
+{
+    if (c.getComponentID() == id) return &c;
+    for (auto* child : c.getChildren())
+        if (auto* f = findById (*child, id)) return f;
+    return nullptr;
+}
+
+void writePng (const juce::Image& img, const juce::File& file)
+{
+    juce::FileOutputStream out (file);
+    if (out.openedOk()) { out.setPosition (0); out.truncate(); juce::PNGImageFormat().writeImageToStream (img, out); }
+    check (file.getSize() > 0, "picture written: " + file.getFileName());
+}
+
+void testWindow (const juce::String& folder)
+{
+    using namespace IroxStyle;
+    IroxProcessor proc;
+    std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+    auto* ed = dynamic_cast<IroxEditor*> (base.get());
+    check (ed != nullptr, "window can be created");
+    if (ed == nullptr) return;
+    check (ed->getWidth() == panelW && ed->getHeight() == panelH, "window opens at 1180 x 628");
+    auto& board = ed->getBoard();
+
+    // every control of the plugin has its own control in the window
+    int missing = 0, count = 0;
+    for (auto* p : proc.getParameters())
+        if (auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*> (p))
+        {
+            ++count;
+            if (findById (board, withId->paramID) == nullptr) { ++missing; std::printf ("  no control for %s\n", withId->paramID.toRawUTF8()); }
+        }
+    check (count == 41 && missing == 0, "all " + juce::String (count) + " plugin controls are in the window");
+
+    // controls do not sit on top of each other
+    int overlaps = 0;
+    auto interactive = [] (juce::Component* c) { return c->getComponentID().isNotEmpty(); };
+    for (int i = 0; i < board.getNumChildComponents(); ++i)
+        for (int j = i + 1; j < board.getNumChildComponents(); ++j)
+        {
+            auto* a = board.getChildComponent (i); auto* b = board.getChildComponent (j);
+            if (interactive (a) && interactive (b) && a->getBounds().intersects (b->getBounds()))
+            { ++overlaps; std::printf ("  overlap: %s / %s\n", a->getComponentID().toRawUTF8(), b->getComponentID().toRawUTF8()); }
+        }
+    check (overlaps == 0, "no two controls overlap");
+
+    // every knob and bar moves its own parameter, and shows what Logic sets
+    int deaf = 0, blind = 0, sliders = 0;
+    for (auto* c : board.getChildren())
+        if (auto* s = dynamic_cast<juce::Slider*> (c))
+        {
+            ++sliders;
+            auto* p = proc.apvts.getParameter (s->getComponentID());
+            const auto range = s->getRange();
+            s->setValue (range.getStart() + 0.75 * range.getLength(), juce::sendNotificationSync);
+            if (std::abs (p->getValue() - 0.75f) > 0.01f) ++deaf;
+            p->setValueNotifyingHost (0.25f);
+            if (std::abs (s->valueToProportionOfLength (s->getValue()) - 0.25) > 0.01) ++blind;
+        }
+    // value texts carry no box of their own (the window's look is in use)
+    int boxed = 0;
+    for (auto* c : board.getChildren())
+        if (dynamic_cast<IroxKnob*> (c) != nullptr)
+            for (auto* child : c->getChildren())
+                if (auto* l = dynamic_cast<juce::Label*> (child))
+                    if (! l->findColour (juce::Label::outlineColourId).isTransparent()) ++boxed;
+    check (boxed == 0, "value texts are drawn without boxes");
+    // what typing into a value does (unchanged from 1.0.0; printed for the record)
+    if (auto* s = dynamic_cast<juce::Slider*> (findById (board, "filter_cutoff")))
+        std::printf ("typing: \"50\" -> %.2f, \"0.5\" -> %.2f (control range 0..1)\n", s->getValueFromText ("50"), s->getValueFromText ("0.5"));
+    check (sliders == 38 && deaf == 0 && blind == 0, "38 knobs and bars work both ways (" + juce::String (deaf) + " / " + juce::String (blind) + " wrong)");
+    for (const char* id : { "filter_mode", "filter_position" })
+    {
+        auto* c = dynamic_cast<IroxChoice*> (findById (board, id));
+        auto* p = proc.apvts.getParameter (id);
+        bool ok = c != nullptr;
+        for (int i : { 2, 0, 3, 1 })
+        {
+            if (! ok) break;
+            const auto at = c->pointFor (i);
+            ok = c->hitTest (at.x, at.y);
+            c->clickAt (at);
+            ok = ok && c->selectedIndex() == i && std::abs (p->getValue() - (float) i / 3.0f) < 0.01f;
+        }
+        check (ok, juce::String (id) + ": clicking each of the four choices sets it");
+    }
+    if (auto* b = dynamic_cast<juce::Button*> (findById (board, "randomise")))
+    {
+        proc.apvts.getParameter ("filter_cutoff_rnd")->setValueNotifyingHost (1.0f);
+        auto* cut = proc.apvts.getParameter ("filter_cutoff");
+        cut->setValueNotifyingHost (0.5f);
+        if (b->onClick) b->onClick();
+        check (std::abs (cut->getValue() - 0.5f) > 1.0e-4f, "the Randomise button randomises");
+    }
+    else check (false, "the Randomise button is there");
+
+    // the title fits its area, measured with its own font and in the drawn pixels at every size
+    const float w = titleWidth();
+    check (w > 40.0f && w <= titleRight - titleLeft, "title is " + juce::String (w, 1) + " units wide, room " + juce::String (titleRight - titleLeft, 0));
+    for (int width : { 885, 1062, 1180, 1475, 1770 })
+    {
+        ed->setSize (width, juce::roundToInt ((float) width * panelH / panelW));
+        const float s = (float) width / panelW;
+        const auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+        int inside = 0, spill = 0;
+        for (int y = (int) (12 * s); y < (int) (46 * s); ++y)
+        {
+            for (int x = (int) std::ceil (titleLeft * s); x < (int) (titleRight * s); ++x)
+                if (img.getPixelAt (x, y).getBrightness() > 0.45f) ++inside;
+            for (int x = (int) std::ceil ((ornamentLeftEnd + 1.5f) * s); x < (int) ((titleLeft - 0.5f) * s); ++x)
+                if (img.getPixelAt (x, y).getBrightness() > 0.45f) ++spill;
+            for (int x = (int) std::ceil ((titleRight + 0.5f) * s); x < (int) ((ornamentRightStart - 1.5f) * s); ++x)
+                if (img.getPixelAt (x, y).getBrightness() > 0.45f) ++spill;
+        }
+        check (img.getWidth() == width && inside > 60 && spill == 0, "width " + juce::String (width) + ": title drawn inside its area ("
+               + juce::String (inside) + " lit pixels inside, " + juce::String (spill) + " outside)");
+        if (folder.isNotEmpty() && (width == 885 || width == 1770))
+        { juce::File (folder).createDirectory(); writePng (img, juce::File (folder).getChildFile ("window-" + juce::String (width) + ".png")); }
+    }
+    ed->setSize (panelW, panelH);
+    auto* sizes = dynamic_cast<juce::ComboBox*> (findById (board, "window_size"));
+    check (sizes != nullptr && sizes->getNumItems() == 4, "window size list has its four sizes");
+    if (sizes != nullptr)
+    {
+        sizes->setSelectedId (4, juce::sendNotificationSync);
+        check (ed->getWidth() == 1770 && ed->getHeight() == 942, "choosing 150 % resizes the window");
+        sizes->setSelectedId (2, juce::sendNotificationSync);
+    }
+
+    // every text fits its room
+    const auto full = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+    int tight = 0;
+    auto fit = [&] (const juce::String& t, float width, float room) { if (width > room) { ++tight; std::printf ("  too wide: %s (%.1f of %.1f)\n", t.toRawUTF8(), width, room); } };
+    for (const auto& f : ed->textFits()) fit (f.text, f.width, f.room);
+    check (ed->textFits().size() >= 35 && tight == 0, "all " + juce::String ((int) ed->textFits().size()) + " fixed texts fit");
+    tight = 0;
+    for (auto* c : board.getChildren())
+        if (auto* s = dynamic_cast<juce::Slider*> (c))
+            for (int i = 0; i <= 100; ++i)
+            {
+                const auto text = s->getTextFromValue (s->proportionOfLengthToValue (i / 100.0));
+                if (auto* k = dynamic_cast<IroxKnob*> (s)) fit (text, widthOf (text, font (11.0f)), (float) k->boxWidth - 12.0f);
+                else fit (text, widthOf (text.toUpperCase(), font (9.5f, false, 1.0f)), (float) s->getWidth() - 10.0f);
+            }
+    for (const char* t : { "LOW PASS", "BAND PASS", "HIGH PASS", "COMB" }) fit (t, widthOf (t, font (10.5f, false, 1.0f)), 78.0f);
+    fit ("FILTER + VCA", widthOf ("FILTER + VCA", font (9.5f, false, 0.8f)), IroxChoice::slotPillW - 24.0f);
+    for (int i = 0; i < 7; ++i)
+        if (i != 3) fit (irox_params::modTypeNames()[i], widthOf (juce::String (irox_params::modTypeNames()[i]).toUpperCase(), font (9.5f, false, 0.6f)), 108.0f - 41.0f);
+    for (double bpm : { 0.0, 120.0, 999.9 }) fit (IroxEditor::tempoText (bpm), widthOf (IroxEditor::tempoText (bpm), font (12.0f, false, 0.5f)), 478.0f);
+    check (tight == 0, "all changing texts fit (values, amounts, lists, type names, tempo)");
+
+    // what is redrawn 30 times a second is much lighter than drawing the whole window
+    auto& backdrop = ed->getBackdrop();
+    check (backdrop.getCachedComponentImage() != nullptr, "the fixed artwork is stored as a picture");
+    for (int width : { 1180, 1770 })
+    {
+        ed->setSize (width, juce::roundToInt ((float) width * panelH / panelW));
+        const float s = (float) width / panelW;
+        juce::Image img (juce::Image::ARGB, ed->getWidth(), ed->getHeight(), true);
+        juce::RectangleList<int> live;
+        for (const auto& a : IroxEditor::liveAreas())
+            live.add (a.toFloat().transformedBy (juce::AffineTransform::scale (s)).getSmallestIntegerContainer());
+        auto timeIt = [&] (bool liveOnly, int n)
+        {
+            const auto t0 = std::chrono::steady_clock::now();
+            for (int i = 0; i < n; ++i)
+            {
+                juce::Graphics g (img);
+                if (liveOnly) g.reduceClipRegion (live);
+                ed->paintEntireComponent (g, true);
+            }
+            return std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count() / n;
+        };
+        timeIt (true, 3);
+        const double tick = timeIt (true, 60);
+        backdrop.setBufferedToImage (false);
+        timeIt (false, 3);
+        const double whole = timeIt (false, 30);
+        backdrop.setBufferedToImage (true);
+        std::printf ("drawing at width %d: 30-a-second update %.2f ms, whole window every time %.2f ms\n", width, tick, whole);
+        check (tick < 0.6 * whole, "width " + juce::String (width) + ": the 30-a-second update is much lighter than drawing everything");
+    }
+    ed->setSize (panelW, panelH);
+
+    if (folder.isNotEmpty())
+    {
+        juce::File dir (folder); dir.createDirectory();
+        // as the plugin starts
+        IroxProcessor fresh;
+        std::unique_ptr<juce::AudioProcessorEditor> e (fresh.createEditor());
+        writePng (e->createComponentSnapshot (e->getLocalBounds(), true, 1.0f), dir.getChildFile ("window.png"));
+        // other settings: filter third in the chain, Comb, Envelope
+        auto set = [&] (const char* id, float v) { fresh.apvts.getParameter (id)->setValueNotifyingHost (v); };
+        set ("filter_position", 2.0f / 3.0f); set ("filter_mode", 1.0f); set ("mod_type", 1.0f); set ("echo_level", 1.0f);
+        set ("echo_repeats_mod", 1.0f); set ("input_level", 0.0f); set ("output_level", 1.0f);
+        writePng (e->createComponentSnapshot (e->getLocalBounds(), true, 1.0f), dir.getChildFile ("window-other-settings.png"));
+    }
 }
 }
 
@@ -413,31 +616,7 @@ int main (int argc, char** argv)
     }
 
     // ---- window ----
-    {
-        std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
-        check (ed != nullptr, "window can be created");
-        if (ed != nullptr)
-        {
-            check (ed->getWidth() > 200 && ed->getHeight() > 100, "window has a size");
-            auto img = ed->createComponentSnapshot (ed->getLocalBounds());
-            check (img.isValid() && img.getWidth() == ed->getWidth(), "window can be drawn");
-            for (int w : { 885, 1475, 1770 })
-            {
-                ed->setSize (w, w * IroxEditor::baseHeight / IroxEditor::baseWidth);
-                auto im = ed->createComponentSnapshot (ed->getLocalBounds());
-                check (im.isValid() && im.getWidth() == w, "window can be drawn at width " + juce::String (w));
-            }
-            ed->setSize (IroxEditor::baseWidth, IroxEditor::baseHeight);
-            if (argc > 1)
-            {
-                juce::File dir (juce::String::fromUTF8 (argv[1]));
-                dir.createDirectory();
-                juce::FileOutputStream out (dir.getChildFile ("window.png"));
-                if (out.openedOk()) { out.setPosition (0); out.truncate(); juce::PNGImageFormat().writeImageToStream (img, out); }
-                check (dir.getChildFile ("window.png").getSize() > 0, "picture of the window written");
-            }
-        }
-    }
+    testWindow (argc > 1 ? juce::String::fromUTF8 (argv[1]) : juce::String());
 
     std::printf ("\n%s\n", failures == 0 ? "RESULT - all plugin checks passed" : "RESULT - SOME PLUGIN CHECKS FAILED");
     return failures == 0 ? 0 : 1;

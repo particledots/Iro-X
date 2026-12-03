@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0: new look ("gold sections")
+- Look only. No control renamed, reordered, re-ranged or removed; plugin and manufacturer codes, saved projects and the
+  sound unchanged (engine, processor and parameter files untouched).
+- Faders are now knobs; the filter's place is chosen on a drawn signal path; filter Mode is a list of lamps; Mod and Rnd
+  are gold bars; flow lines show what Modulation and Randomise reach. Window 1180 x 628 at 100 % (was 1180 x 560).
+- Drawing: the fixed artwork is stored as a picture; 30 times a second only the live areas are redrawn.
+- Fonts added: Space Grotesk and Marcellus (SIL Open Font License, texts in the download).
+- Plugin test extended with window checks.
+- Result: not yet tested in Logic.
+
 ## 1.0.0: Milestone 2 (the finished plugin)
 - Logic's tempo: the module's sync jack is replaced by a clock made from Logic's tempo and song position (one pulse
   per quarter note). The modulation speed, the echo times and the auto-pan follow it, also after a jump or loop and while

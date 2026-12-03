@@ -66,3 +66,7 @@ Iro-x third-party components
 
 Iro-x itself is released under GPL-3.0 (see LICENSE). The complete source for any binary is in this repository:
 https://github.com/particledots/Iro-X
+
+Fonts built into the window (assets/fonts)
+   Space Grotesk and Marcellus, SIL Open Font License 1.1. The full licence texts with their copyright lines are in
+   OFL-SpaceGrotesk.txt and OFL-Marcellus.txt (in assets/fonts, and in the download).

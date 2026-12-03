@@ -1,294 +1,190 @@
 #include "PluginEditor.h"
 
+using namespace IroxStyle;
+
 namespace
 {
-const juce::Colour kBg (0xff15171c), kPanel (0xff1e2128), kText (0xffe8eaf0), kDim (0xff8a93a5);
-const juce::Colour kColours[5] = { juce::Colour (0xffe8756a), juce::Colour (0xffe9a23b), juce::Colour (0xff5fbf7f),
-                                   juce::Colour (0xff5b9bd5), juce::Colour (0xff9b7fd4) };
-// The look of the faders, the thin Mod / Rnd bars, the level sliders and the Randomise button.
-struct IroxLookAndFeel : juce::LookAndFeel_V4
-{
-    IroxLookAndFeel()
-    {
-        setColour (juce::ComboBox::backgroundColourId, juce::Colour (0xff262a33));
-        setColour (juce::ComboBox::outlineColourId, juce::Colour (0xff3a404c));
-        setColour (juce::ComboBox::textColourId, juce::Colour (0xffe8eaf0));
-        setColour (juce::ComboBox::arrowColourId, juce::Colour (0xff8a93a5));
-        setColour (juce::PopupMenu::backgroundColourId, juce::Colour (0xff1e2128));
-        setColour (juce::PopupMenu::textColourId, juce::Colour (0xffe8eaf0));
-        setColour (juce::PopupMenu::highlightedBackgroundColourId, juce::Colour (0xff3a404c));
-        setColour (juce::TextButton::textColourOffId, juce::Colour (0xff15171c));
-        setColour (juce::TextButton::textColourOnId, juce::Colour (0xff15171c));
-    }
+    // Section frames: five of 224 units, 8 apart
+    constexpr float kSectionX[5] = { 126.0f, 358.0f, 590.0f, 822.0f, 1054.0f };      // centres
+    constexpr float kRow1 = 222.0f, kRow2 = 378.0f, kColumn = 54.0f, kTypeY = 386.0f;
+    constexpr float kRing = 31.0f, kSmallRing = 23.0f;
+    constexpr float kInputX = 54.0f, kOutputX = 1126.0f, kPathY = 100.0f;
+    // Flow lines under the sections
+    constexpr float kSectionBottom = 494.0f, kModY = 509.0f, kRndY = 525.0f, kRiser = 14.0f;
+    constexpr float kButtonX = 54.0f, kButtonY = 567.0f;
+    constexpr float kTempoX = 246.0f, kTempoY = 562.0f, kTempoRoom = 480.0f;
 
-    void drawLinearSlider (juce::Graphics& g, int x, int y, int w, int h, float pos, float minPos, float maxPos,
-                           juce::Slider::SliderStyle style, juce::Slider& s) override
+    void stroke (juce::Graphics& g, const juce::Path& p, bool dotted = false)
     {
-        const auto colour = s.findColour (juce::Slider::thumbColourId);
-        if (style == juce::Slider::LinearBar)                      // the thin Mod / Rnd amounts
-        {
-            const auto r = juce::Rectangle<float> ((float) x, (float) y, (float) w, (float) h);
-            g.setColour (juce::Colour (0xff2c313b));
-            g.fillRoundedRectangle (r, 3.0f);
-            g.setColour (colour.withAlpha (0.55f));
-            g.fillRoundedRectangle (r.withWidth (juce::jlimit (0.0f, (float) w, pos - (float) x)), 3.0f);
-            g.setColour (juce::Colour (0xffe8eaf0));
-            g.setFont (juce::FontOptions (11.0f));
-            g.drawText (s.getTextFromValue (s.getValue()), r, juce::Justification::centred);
-            return;
-        }
-        if (style == juce::Slider::LinearVertical)                 // the main faders
-        {
-            const float cx = (float) x + (float) w * 0.5f;
-            const auto groove = juce::Rectangle<float> (cx - 4.0f, (float) y + 2.0f, 8.0f, (float) h - 4.0f);
-            g.setColour (juce::Colour (0xff0f1116));
-            g.fillRoundedRectangle (groove.expanded (1.0f), 5.0f);
-            g.setColour (juce::Colour (0xff2c313b));
-            g.fillRoundedRectangle (groove, 4.0f);
-            g.setColour (colour.withAlpha (0.75f));
-            g.fillRoundedRectangle (groove.withTop (pos), 4.0f);
-            // tick marks at 0, 25, 50, 75, 100 %
-            g.setColour (juce::Colour (0xff4a5160));
-            for (int k = 0; k <= 4; ++k)
-            {
-                const float ty = groove.getBottom() - groove.getHeight() * (float) k / 4.0f;
-                g.drawLine (cx - 14.0f, ty, cx - 8.0f, ty, 1.0f);
-                g.drawLine (cx + 8.0f, ty, cx + 14.0f, ty, 1.0f);
-            }
-            const auto cap = juce::Rectangle<float> (cx - 13.0f, pos - 7.0f, 26.0f, 14.0f);
-            g.setColour (juce::Colour (0xff0f1116));
-            g.fillRoundedRectangle (cap.translated (0.0f, 1.5f), 3.5f);
-            g.setColour (colour);
-            g.fillRoundedRectangle (cap, 3.5f);
-            g.setColour (juce::Colour (0xff15171c).withAlpha (0.55f));
-            g.fillRect (cap.withHeight (1.6f).withY (cap.getCentreY() - 0.8f).reduced (4.0f, 0.0f));
-            return;
-        }
-        if (style == juce::Slider::LinearHorizontal)               // Input and Output level
-        {
-            const float cy = (float) y + (float) h * 0.5f;
-            const auto groove = juce::Rectangle<float> ((float) x + 2.0f, cy - 3.0f, (float) w - 4.0f, 6.0f);
-            g.setColour (juce::Colour (0xff2c313b));
-            g.fillRoundedRectangle (groove, 3.0f);
-            g.setColour (juce::Colour (0xff8a93a5));
-            g.fillRoundedRectangle (groove.withRight (pos), 3.0f);
-            g.setColour (juce::Colour (0xffc9ced9));
-            g.fillEllipse (pos - 7.0f, cy - 7.0f, 14.0f, 14.0f);
-            return;
-        }
-        juce::LookAndFeel_V4::drawLinearSlider (g, x, y, w, h, pos, minPos, maxPos, style, s);
+        g.setColour (gold());
+        if (! dotted) { g.strokePath (p, juce::PathStrokeType (0.9f)); return; }
+        juce::Path d;
+        const float dash[2] = { 2.0f, 2.5f };
+        juce::PathStrokeType (1.0f).createDashedStroke (d, p, dash, 2);
+        g.fillPath (d);
     }
-
-    void drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour&, bool over, bool down) override
+    juce::Path run (std::initializer_list<juce::Point<float>> pts)
     {
-        const auto r = b.getLocalBounds().toFloat().reduced (0.5f);
-        auto c = juce::Colour (0xffe9a23b);
-        if (! b.isEnabled()) c = c.withSaturation (0.1f).withAlpha (0.4f);
-        else if (down) c = c.darker (0.25f);
-        else if (over) c = c.brighter (0.15f);
-        g.setColour (c);
-        g.fillRoundedRectangle (r, 6.0f);
+        juce::Path p;
+        std::vector<juce::Point<float>> v (pts);
+        p.startNewSubPath (v[0]);
+        for (size_t i = 1; i < v.size(); ++i) p.lineTo (v[i]);
+        return p.createPathWithRoundedCorners (4.0f);
     }
-    juce::Font getTextButtonFont (juce::TextButton&, int) override { return juce::FontOptions (15.0f, juce::Font::bold); }
-};
-IroxLookAndFeel& lnf() { static IroxLookAndFeel l; return l; }
-
-const char* kTitles[5] = { "Filter + VCA", "Resonator", "Echo", "Ambience", "Modulation" };
+    void node (juce::Graphics& g, float x, float y)
+    {
+        g.setColour (panel());
+        g.fillEllipse (x - 2.6f, y - 2.6f, 5.2f, 5.2f);
+        g.setColour (gold());
+        g.drawEllipse (x - 2.6f, y - 2.6f, 5.2f, 5.2f, 0.9f);
+    }
+    void dot (juce::Graphics& g, float x, float y, float r = 2.0f)
+    {
+        g.setColour (gold());
+        g.fillEllipse (x - r, y - r, r * 2.0f, r * 2.0f);
+    }
+    void arc (juce::Graphics& g, float x, float y, float r)
+    {
+        juce::Path a;
+        a.addCentredArc (x, y, r, r, 0.0f, juce::degreesToRadians (-135.0f), juce::degreesToRadians (135.0f), true);
+        g.setColour (gold());
+        g.strokePath (a, juce::PathStrokeType (0.9f));
+        const float d = r * 0.70710678f, s = 1.8f * r / kRing;
+        dot (g, x - d, y + d, s);
+        dot (g, x + d, y + d, s);
+    }
 }
 
-struct IroxEditor::Fader
+void IroxEditor::addAmount (const char* id, const char* word, float x, float y)
 {
-    juce::Slider main, mod, rnd;
-    juce::Label name;
-};
-
-struct IroxEditor::Section
-{
-    int index = 0;
-    std::vector<std::unique_ptr<Fader>> faders;
-    juce::ComboBox modeBox, posBox;     // Filter section only
-    juce::Label modeLabel, posLabel;
-};
-
-void IroxEditor::setupSlider (juce::Slider& s, const juce::String& id, juce::Slider::SliderStyle style, juce::Colour c)
-{
-    s.setSliderStyle (style);
-    s.setLookAndFeel (&lnf());
-    s.setColour (juce::Slider::thumbColourId, c);
-    s.setColour (juce::Slider::trackColourId, c.withAlpha (0.55f));
-    s.setColour (juce::Slider::backgroundColourId, juce::Colour (0xff2c313b));
-    s.setColour (juce::Slider::textBoxTextColourId, kText);
-    s.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+    amounts.push_back (std::make_unique<IroxAmount>());
+    auto& s = *amounts.back();
     board.addAndMakeVisible (s);
+    s.setComponentID (id);
     sliderAtts.push_back (std::make_unique<SliderAtt> (proc.apvts, id, s));
+    const juce::String w (word);
+    s.textFromValueFunction = [w] (double v) { return w + " " + juce::String ((int) std::lround (v * 100.0)); };
+    s.updateText();
+    s.setTooltip (w == "Mod" ? "How far the internal modulation moves this control" : "How far the Randomise button moves this control");
+    s.setBounds (juce::roundToInt (x) - 42, juce::roundToInt (y), 84, 15);
 }
 
-void IroxEditor::addFader (int sec, const juce::String& name, const char* id, const char* modId, const char* rndId, bool isType)
+void IroxEditor::addKnob (const juce::String& name, const char* id, float x, float y, const char* modId, const char* rndId, bool isType)
 {
-    auto& S = *sections[(size_t) sec];
-    auto f = std::make_unique<Fader>();
-    const auto c = kColours[sec];
-    setupSlider (f->main, id, juce::Slider::LinearVertical, c);
-    f->main.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 62, 18);
+    // The name is written 45 units under the knob's centre, the value 59 (Type: 56 and 70, below its ring of names).
+    knobs.push_back (std::make_unique<IroxKnob> (x, y, (int) (kRing * 2.0f), isType ? 91 : 79, 100));
+    auto& k = *knobs.back();
+    board.addAndMakeVisible (k);
+    k.setComponentID (id);
+    sliderAtts.push_back (std::make_unique<SliderAtt> (proc.apvts, id, k));
     if (isType)
-    {
-        f->main.textFromValueFunction = [] (double v) { return juce::String (irox_params::modTypeNames()[juce::jlimit (0, 6, (int) std::lround (v * 6.0))]); };
-    }
+        k.textFromValueFunction = [] (double v) { return juce::String (irox_params::modTypeNames()[juce::jlimit (0, 6, (int) std::lround (v * 6.0))]); };
     else
-    {
-        f->main.textFromValueFunction = [] (double v) { return juce::String ((int) std::lround (v * 100.0)) + " %"; };
-    }
-    f->main.setNumDecimalPlacesToDisplay (2);
-    f->name.setText (name, juce::dontSendNotification);
-    f->name.setJustificationType (juce::Justification::centred);
-    f->name.setColour (juce::Label::textColourId, kText);
-    f->name.setFont (juce::FontOptions (11.0f));
-    f->name.setMinimumHorizontalScale (0.7f);
-    board.addAndMakeVisible (f->name);
-    auto amount = [&] (juce::Slider& s, const char* pid, const char* label)
-    {
-        setupSlider (s, pid, juce::Slider::LinearBar, c);
-        s.setTextBoxStyle (juce::Slider::NoTextBox, true, 0, 0);
-        const juce::String l (label);
-        s.textFromValueFunction = [l] (double v) { return l + " " + juce::String ((int) std::lround (v * 100.0)); };
-        s.updateText();
-        s.setTooltip (l == "Mod" ? "How far the internal modulation moves this control" : "How far the Randomise button moves this control");
-    };
-    if (modId != nullptr) amount (f->mod, modId, "Mod");
-    if (rndId != nullptr) amount (f->rnd, rndId, "Rnd");
-    S.faders.push_back (std::move (f));
+        k.textFromValueFunction = [] (double v) { return juce::String ((int) std::lround (v * 100.0)) + " %"; };
+    k.setNumDecimalPlacesToDisplay (2);
+    k.updateText();
+    k.place();
+    names.push_back ({ name.toUpperCase(), x, y + (isType ? 56.0f : 45.0f), 104.0f });
+    if (modId != nullptr) addAmount (modId, "Mod", x, y + 68.0f);
+    if (rndId != nullptr) addAmount (rndId, "Rnd", x, y + 86.0f);
 }
 
 IroxEditor::IroxEditor (IroxProcessor& p) : AudioProcessorEditor (&p), proc (p)
 {
-    for (int i = 0; i < 5; ++i) { auto s = std::make_unique<Section>(); s->index = i; sections.push_back (std::move (s)); }
+    board.setLookAndFeel (&lnf);
 
-    addFader (0, "Level", "filter_level", nullptr, nullptr);
-    addFader (0, "Cutoff", "filter_cutoff", "filter_cutoff_mod", "filter_cutoff_rnd");
-    addFader (0, "Resonance", "filter_resonance", "filter_resonance_mod", "filter_resonance_rnd");
-    addFader (1, "Level", "resonator_level", nullptr, nullptr);
-    addFader (1, "Tune", "resonator_tune", "resonator_tune_mod", "resonator_tune_rnd");
-    addFader (1, "Feedback", "resonator_feedback", "resonator_feedback_mod", "resonator_feedback_rnd");
-    addFader (1, "Dissonance", "resonator_dissonance", nullptr, nullptr);
-    addFader (2, "Level", "echo_level", nullptr, nullptr);
-    addFader (2, "Repeats", "echo_repeats", "echo_repeats_mod", "echo_repeats_rnd");
-    addFader (2, "Density", "echo_density", "echo_density_mod", "echo_density_rnd");
-    addFader (2, "Filter", "echo_filter", nullptr, nullptr);
-    addFader (3, "Level", "ambience_level", nullptr, nullptr);
-    addFader (3, "Decay", "ambience_decay", "ambience_decay_mod", "ambience_decay_rnd");
-    addFader (3, "Spacetime", "ambience_spacetime", "ambience_spacetime_mod", "ambience_spacetime_rnd");
-    addFader (3, "Auto-pan", "ambience_autopan", nullptr, nullptr);
-    addFader (4, "Level", "mod_level", nullptr, "mod_level_rnd");
-    addFader (4, "Speed", "mod_speed", nullptr, "mod_speed_rnd");
-    addFader (4, "Type", "mod_type", nullptr, nullptr, true);
+    // The fixed artwork, drawn once into a stored picture
+    backdrop.setBounds (0, 0, baseWidth, baseHeight);
+    backdrop.setInterceptsMouseClicks (false, false);
+    backdrop.setBufferedToImage (true);
+    board.addAndMakeVisible (backdrop);
 
-    auto& F = *sections[0];
-    auto setupCombo = [&] (juce::ComboBox& box, juce::Label& label, const juce::String& text, const juce::StringArray& items, const char* id)
+    // Type's names go under its knob
+    auto* typeParam = proc.apvts.getParameter ("mod_type");
+    typeNames = std::make_unique<IroxTypeNames> (*typeParam, kSectionX[4], kTypeY);
+    typeNames->setBounds (IroxTypeNames::areaFor (kSectionX[4], kTypeY));
+    board.addAndMakeVisible (*typeNames);
+
+    auto left = [] (int s) { return kSectionX[s] - kColumn; };
+    auto right = [] (int s) { return kSectionX[s] + kColumn; };
+    addKnob ("Level", "filter_level", left (0), kRow1, nullptr, nullptr);
+    addKnob ("Cutoff", "filter_cutoff", left (0), kRow2, "filter_cutoff_mod", "filter_cutoff_rnd");
+    addKnob ("Resonance", "filter_resonance", right (0), kRow2, "filter_resonance_mod", "filter_resonance_rnd");
+    addKnob ("Level", "resonator_level", left (1), kRow1, nullptr, nullptr);
+    addKnob ("Tune", "resonator_tune", right (1), kRow1, "resonator_tune_mod", "resonator_tune_rnd");
+    addKnob ("Feedback", "resonator_feedback", left (1), kRow2, "resonator_feedback_mod", "resonator_feedback_rnd");
+    addKnob ("Dissonance", "resonator_dissonance", right (1), kRow2, nullptr, nullptr);
+    addKnob ("Level", "echo_level", left (2), kRow1, nullptr, nullptr);
+    addKnob ("Repeats", "echo_repeats", right (2), kRow1, "echo_repeats_mod", "echo_repeats_rnd");
+    addKnob ("Density", "echo_density", left (2), kRow2, "echo_density_mod", "echo_density_rnd");
+    addKnob ("Filter", "echo_filter", right (2), kRow2, nullptr, nullptr);
+    addKnob ("Level", "ambience_level", left (3), kRow1, nullptr, nullptr);
+    addKnob ("Decay", "ambience_decay", right (3), kRow1, "ambience_decay_mod", "ambience_decay_rnd");
+    addKnob ("Spacetime", "ambience_spacetime", left (3), kRow2, "ambience_spacetime_mod", "ambience_spacetime_rnd");
+    addKnob ("Auto-pan", "ambience_autopan", right (3), kRow2, nullptr, nullptr);
+    addKnob ("Level", "mod_level", left (4), kRow1, nullptr, "mod_level_rnd");
+    addKnob ("Speed", "mod_speed", right (4), kRow1, nullptr, "mod_speed_rnd");
+    addKnob ("Type", "mod_type", kSectionX[4], kTypeY, nullptr, nullptr, true);
+
+    // Input and Output level: small knobs at the two ends of the signal path
+    for (auto io : { std::pair<const char*, float> { "input_level", kInputX }, std::pair<const char*, float> { "output_level", kOutputX } })
     {
-        box.addItemList (items, 1);
-        board.addAndMakeVisible (box);
-        label.setText (text, juce::dontSendNotification);
-        label.setColour (juce::Label::textColourId, kDim);
-        label.setFont (juce::FontOptions (12.0f));
-        board.addAndMakeVisible (label);
-        comboAtts.push_back (std::make_unique<ComboAtt> (proc.apvts, id, box));
-    };
-    setupCombo (F.modeBox, F.modeLabel, "Mode", { "Low pass", "Band pass", "High pass", "Comb" }, "filter_mode");
-    setupCombo (F.posBox, F.posLabel, "Position in chain", { "1", "2", "3", "4" }, "filter_position");
-
-    titleLabel.setText ("Iro-x", juce::dontSendNotification);
-    titleLabel.setFont (juce::FontOptions (30.0f, juce::Font::bold));
-    versionLabel.setText ("v" + IroxProcessor::versionString(), juce::dontSendNotification);
-    versionLabel.setColour (juce::Label::textColourId, kDim);
-    versionLabel.setFont (juce::FontOptions (12.0f));
-    tempoLabel.setColour (juce::Label::textColourId, kDim);
-    tempoLabel.setFont (juce::FontOptions (12.0f));
-    tempoLabel.setJustificationType (juce::Justification::centredLeft);
-    for (auto* l : { &titleLabel, &versionLabel, &tempoLabel, &inLabel, &outLabel, &sizeLabel, &footer })
-    {
-        if (l == &titleLabel || l == &inLabel || l == &outLabel || l == &sizeLabel) l->setColour (juce::Label::textColourId, kText);
-        board.addAndMakeVisible (*l);
+        knobs.push_back (std::make_unique<IroxKnob> (io.second, kPathY - 4.0f, (int) (kSmallRing * 2.0f), 61, 76));
+        auto& k = *knobs.back();
+        board.addAndMakeVisible (k);
+        k.setComponentID (io.first);
+        k.setTextValueSuffix (" dB");
+        sliderAtts.push_back (std::make_unique<SliderAtt> (proc.apvts, io.first, k));
+        k.updateText();
+        k.place();
     }
-    inLabel.setText ("Input", juce::dontSendNotification);
-    outLabel.setText ("Output", juce::dontSendNotification);
-    sizeLabel.setText ("Window size", juce::dontSendNotification);
-    footer.setText ("Unofficial plugin, not made, approved or supported by Befaco or by Mutable Instruments. Based on the open-source Befaco Iroi "
-                    "firmware (GPL-3.0), which contains code adapted from Mutable Instruments (MIT). Do not contact Befaco about this plugin.", juce::dontSendNotification);
-    footer.setColour (juce::Label::textColourId, juce::Colour (0xff7d8696));
-    footer.setFont (juce::FontOptions (11.0f));
-    footer.setJustificationType (juce::Justification::centredLeft);
 
-    randomise.setLookAndFeel (&lnf());
+    mode = std::make_unique<IroxChoice> (*proc.apvts.getParameter ("filter_mode"),
+                                         juce::StringArray { "LOW PASS", "BAND PASS", "HIGH PASS", "COMB" }, IroxChoice::Kind::List);
+    mode->setComponentID ("filter_mode");
+    mode->setBounds (133, 206, 100, 84);
+    board.addAndMakeVisible (*mode);
+    position = std::make_unique<IroxChoice> (*proc.apvts.getParameter ("filter_position"),
+                                             juce::StringArray { "1", "2", "3", "4" }, IroxChoice::Kind::Path);
+    position->setComponentID ("filter_position");
+    position->setBounds (IroxChoice::pathBounds());
+    board.addAndMakeVisible (*position);
+
+    randomise.setComponentID ("randomise");
     randomise.setTooltip ("Moves Cutoff, Resonance, Tune, Feedback, Repeats, Density, Decay, Spacetime, Modulation Level and Speed "
                           "by a random amount, up to their Rnd amount. Logic can automate it (parameter Randomise).");
-    randomise.onClick = [this] { proc.randomise(); };
+    randomise.onClick = [this] { proc.randomise(); randomise.flash(); };
+    randomise.setBounds ((int) kButtonX - 20, (int) kButtonY - 17, 160, 34);
     board.addAndMakeVisible (randomise);
-
-    for (auto* s : { &inputLevel, &outputLevel })
-    {
-        s->setSliderStyle (juce::Slider::LinearHorizontal);
-        s->setTextBoxStyle (juce::Slider::TextBoxRight, false, 64, 20);
-        s->setTextValueSuffix (" dB");
-        s->setColour (juce::Slider::textBoxTextColourId, kText);
-        s->setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
-        s->setColour (juce::Slider::thumbColourId, juce::Colour (0xffc9ced9));
-        board.addAndMakeVisible (*s);
-    }
-    sliderAtts.push_back (std::make_unique<SliderAtt> (proc.apvts, "input_level", inputLevel));
-    sliderAtts.push_back (std::make_unique<SliderAtt> (proc.apvts, "output_level", outputLevel));
 
     sizeBox.addItemList ({ "75 %", "100 %", "125 %", "150 %" }, 1);
     sizeBox.setSelectedId (2, juce::dontSendNotification);
+    sizeBox.setComponentID ("window_size");
     sizeBox.onChange = [this]
     {
         static const float scales[] = { 0.75f, 1.0f, 1.25f, 1.5f };
         const float s = scales[juce::jlimit (0, 3, sizeBox.getSelectedId() - 1)];
         setSize (juce::roundToInt (baseWidth * s), juce::roundToInt (baseHeight * s));
     };
+    sizeBox.setBounds (1058, 17, 100, 22);
     board.addAndMakeVisible (sizeBox);
 
+    board.sendLookAndFeelChange();      // so every value text is made with this window's look
+    tempo = tempoText (proc.lastHostBpm());
+    board.onPaintOver = [this] (juce::Graphics& g) { paintLive (g); };
     addAndMakeVisible (board);
-    board.onPaint = [this] (juce::Graphics& g) { paintBoard (g); };
     board.setBounds (0, 0, baseWidth, baseHeight);
-    layoutBoard();
     setResizable (true, true);
     setResizeLimits (baseWidth * 3 / 4, baseHeight * 3 / 4, baseWidth * 3 / 2, baseHeight * 3 / 2);
     getConstrainer()->setFixedAspectRatio ((double) baseWidth / baseHeight);
     setSize (baseWidth, baseHeight);
-    timerCallback();
-    startTimerHz (8);
-}
-
-void IroxEditor::timerCallback()
-{
-    const double bpm = proc.lastHostBpm();
-    tempoLabel.setText (bpm > 0.0 ? "Tempo from Logic: " + juce::String (bpm, 1) + " BPM"
-                                  : juce::String ("No host tempo: internal clock (60 BPM)"), juce::dontSendNotification);
+    startTimerHz (30);
 }
 
 IroxEditor::~IroxEditor()
 {
     stopTimer();
-    randomise.setLookAndFeel (nullptr);
-    for (auto& s : sections) for (auto& f : s->faders) { f->main.setLookAndFeel (nullptr); f->mod.setLookAndFeel (nullptr); f->rnd.setLookAndFeel (nullptr); }
-}
-
-void IroxEditor::paintBoard (juce::Graphics& g)
-{
-    g.fillAll (kBg);
-    auto area = juce::Rectangle<int> (0, 0, baseWidth, baseHeight);
-    auto cols = area.withTrimmedTop (64).withTrimmedBottom (34).reduced (12, 0);
-    const int w = cols.getWidth() / 5;
-    for (int i = 0; i < 5; ++i)
-    {
-        auto r = cols.withX (cols.getX() + i * w).withWidth (w).reduced (5, 0);
-        g.setColour (kPanel);
-        g.fillRoundedRectangle (r.toFloat(), 8.0f);
-        g.setColour (kColours[i]);
-        g.fillRoundedRectangle (r.withHeight (5).toFloat(), 2.5f);
-        g.setFont (juce::FontOptions (15.0f, juce::Font::bold));
-        g.drawText (kTitles[i], r.withTrimmedTop (9).withHeight (24), juce::Justification::centred);
-    }
+    board.setLookAndFeel (nullptr);
 }
 
 void IroxEditor::resized()
@@ -296,51 +192,154 @@ void IroxEditor::resized()
     board.setTransform (juce::AffineTransform::scale ((float) getWidth() / baseWidth, (float) getHeight() / baseHeight));
 }
 
-void IroxEditor::layoutBoard()
+juce::String IroxEditor::tempoText (double bpm)
 {
-    const juce::Rectangle<int> board (0, 0, baseWidth, baseHeight);
-    auto top = board.withHeight (64).reduced (14, 10);
-    titleLabel.setBounds (top.removeFromLeft (84));
-    versionLabel.setBounds (top.removeFromLeft (56));
-    randomise.setBounds (top.removeFromLeft (130).reduced (0, 4));
-    top.removeFromLeft (14);
-    tempoLabel.setBounds (top.removeFromLeft (210));
-    auto right = top.removeFromRight (112);
-    sizeBox.setBounds (right.reduced (0, 6));
-    sizeLabel.setBounds (top.removeFromRight (84));
-    top.removeFromRight (10);
-    outputLevel.setBounds (top.removeFromRight (170));
-    outLabel.setBounds (top.removeFromRight (56));
-    inputLevel.setBounds (top.removeFromRight (170));
-    inLabel.setBounds (top.removeFromRight (48));
+    return bpm > 0.0 ? "Tempo from Logic: " + juce::String (bpm, 1) + " BPM" : juce::String ("No host tempo: internal clock (60 BPM)");
+}
 
-    footer.setBounds (board.withTrimmedTop (baseHeight - 34).reduced (16, 1));
+juce::Array<juce::Rectangle<int>> IroxEditor::liveAreas()
+{
+    juce::Array<juce::Rectangle<int>> a;
+    a.add (IroxChoice::pathBounds());                                            // the filter's place on the signal path
+    a.add ({ (int) kTempoX - 2, (int) kTempoY - 15, (int) kTempoRoom, 20 });     // the tempo line
+    a.add ({ (int) kButtonX - 20, (int) kButtonY - 17, 160, 34 });               // the Randomise button's light
+    return a;
+}
 
-    auto cols = board.withTrimmedTop (64).withTrimmedBottom (34).reduced (12, 0);
-    const int w = cols.getWidth() / 5;
+void IroxEditor::timerCallback()
+{
+    tempo = tempoText (proc.lastHostBpm());
+    randomise.tick();
+    // The knobs, bars, lists and names redraw themselves when their value changes.
+    for (const auto& r : liveAreas()) board.repaint (r);
+}
+
+void IroxEditor::paintLive (juce::Graphics& g)
+{
+    textIn (g, tempo, font (12.0f, false, 0.5f), kTempoX, kTempoY, text(), juce::Justification::centredLeft);
+}
+
+// ------------------------------------------------------------------------------------------------ fixed artwork
+
+void IroxEditor::label (juce::Graphics& g, const juce::String& s, const juce::Font& f, float x, float y, juce::Colour c,
+                        float room, juce::Justification just)
+{
+    textIn (g, s, f, x, y, c, just);
+    for (auto& e : fits) if (e.text == s && juce::approximatelyEqual (e.room, room)) return;
+    fits.push_back ({ s, widthOf (s, f), room });
+}
+
+void IroxEditor::paintBackdrop (juce::Graphics& g)
+{
+    const auto caps = font (11.0f, false, 1.6f);
+    const auto heading = font (11.0f, false, 2.0f);
+    g.fillAll (panel());
+
+    // Header
+    label (g, "PARTICLEDOTS", font (11.0f, false, 2.5f), 22.0f, 32.0f, muted(), 124.0f, juce::Justification::centredLeft);
+    label (g, "v" + IroxProcessor::versionString(), font (11.0f, false, 1.0f), 156.0f, 32.0f, muted(), 80.0f, juce::Justification::centredLeft);
+    label (g, "IRO-X", titleFont(), 590.0f, titleBaseline, goldText(), titleRight - titleLeft);
+    g.setColour (gold());
+    g.fillRect (380.0f, 28.6f, ornamentLeftEnd - 380.0f, 0.8f);
+    g.fillRect (ornamentRightStart, 28.6f, 800.0f - ornamentRightStart, 0.8f);
+    dot (g, 380.0f, 29.0f, 1.8f);
+    dot (g, 800.0f, 29.0f, 1.8f);
+    label (g, "WINDOW SIZE", font (11.0f, false, 1.5f), 1046.0f, 32.0f, goldText(), 140.0f, juce::Justification::centredRight);
+
+    // Section frames, each with its title set into the top line
+    auto frame = [&] (float x, float y, float w, float h, const char* title)
+    {
+        g.setColour (gold());
+        g.drawRoundedRectangle (x + 0.5f, y + 0.5f, w - 1.0f, h - 1.0f, 10.0f, 0.9f);
+        const auto t = juce::String::fromUTF8 (title);
+        const float tw = widthOf (t, heading);
+        g.setColour (panel());
+        g.fillRect (x + w * 0.5f - tw * 0.5f - 6.0f, y - 5.0f, tw + 12.0f, 11.0f);
+        label (g, t, heading, x + w * 0.5f, y + 4.5f, goldText(), w - 36.0f);
+    };
+    frame (14.0f, 58.0f, 1152.0f, 96.0f, "SIGNAL PATH  \xc2\xb7  FILTER POSITION IN CHAIN");
+
+    // The signal path: Input, Resonator, Echo, Ambience, Output (the filter's place is a control)
+    g.setColour (gold());
+    g.fillRect (kInputX + kSmallRing, kPathY - 0.45f, kOutputX - kInputX - 2.0f * kSmallRing, 0.9f);
+    for (float x : { 150.0f, 1030.0f })
+    {
+        juce::Path a;
+        a.addTriangle (x - 4.0f, kPathY - 4.0f, x + 3.0f, kPathY, x - 4.0f, kPathY + 4.0f);
+        g.setColour (gold());
+        g.fillPath (a);
+    }
+    const char* boxes[3] = { "RESONATOR", "ECHO", "AMBIENCE" };
+    for (int i = 0; i < 3; ++i)
+    {
+        const float x = kSectionX[i + 1];
+        const juce::Rectangle<float> r (x - 54.0f, kPathY - 13.0f, 108.0f, 26.0f);
+        g.setColour (panel());
+        g.fillRoundedRectangle (r, 5.0f);
+        g.setColour (gold());
+        g.drawRoundedRectangle (r, 5.0f, 0.9f);
+        label (g, boxes[i], caps, x, kPathY + 4.0f, text(), 100.0f);
+    }
+    for (auto io : { std::pair<const char*, float> { "INPUT", kInputX }, std::pair<const char*, float> { "OUTPUT", kOutputX } })
+    {
+        arc (g, io.second, kPathY - 4.0f, kSmallRing);
+        label (g, io.first, font (10.0f, false, 1.0f), io.second, kPathY + 31.0f, text(), 76.0f);
+    }
+
+    const char* titles[5] = { "FILTER + VCA", "RESONATOR", "ECHO", "AMBIENCE", "MODULATION" };
+    for (int i = 0; i < 5; ++i) frame (kSectionX[i] - 112.0f, 170.0f, 224.0f, 324.0f, titles[i]);
+
+    // Knob arcs and names
+    for (const auto& k : knobs)
+        if (k->ring == (int) (kRing * 2.0f)) arc (g, k->cx, k->cy, kRing);
+    for (const auto& n : names) label (g, n.text, caps, n.x, n.y, text(), n.room);
+    label (g, "MODE", font (11.0f, false, 1.5f), kSectionX[0] + kColumn, 198.0f, goldText(), 100.0f);
+
+    // Flow lines. Solid: Modulation reaches the four effect sections (by each Mod amount). Dotted: Randomise reaches
+    // all five sections (by each Rnd amount). Where the dotted risers cross the solid line, the solid line hops.
+    const float mx0 = kSectionX[0] - kRiser, mx4 = kSectionX[4] - kRiser;
+    stroke (g, run ({ { mx4, kSectionBottom }, { mx4, kModY }, { mx0, kModY }, { mx0, kSectionBottom } }));
+    for (int i = 1; i < 4; ++i)
+    {
+        stroke (g, run ({ { kSectionX[i] - kRiser, kModY }, { kSectionX[i] - kRiser, kSectionBottom } }));
+        dot (g, kSectionX[i] - kRiser, kModY);
+    }
+    stroke (g, run ({ { kButtonX, kButtonY - IroxRoundButton::radius }, { kButtonX, kRndY }, { kSectionX[4] + kRiser, kRndY },
+                      { kSectionX[4] + kRiser, kSectionBottom } }), true);
+    for (int i = 0; i < 4; ++i)
+    {
+        const float x = kSectionX[i] + kRiser;
+        g.setColour (panel());
+        g.fillRect (x - 6.0f, kModY - 2.0f, 12.0f, 4.0f);
+        juce::Path hop;
+        hop.startNewSubPath (x - 8.0f, kModY);
+        hop.lineTo (x - 6.0f, kModY);
+        hop.quadraticTo (x, kModY - 9.0f, x + 6.0f, kModY);
+        hop.lineTo (x + 8.0f, kModY);
+        stroke (g, hop);
+        stroke (g, run ({ { x, kRndY }, { x, kSectionBottom } }), true);
+        dot (g, x, kRndY);
+    }
     for (int i = 0; i < 5; ++i)
     {
-        auto& S = *sections[(size_t) i];
-        auto r = cols.withX (cols.getX() + i * w).withWidth (w).reduced (11, 0).withTrimmedTop (38).withTrimmedBottom (8);
-        if (i == 0)
-        {
-            auto sel = r.removeFromBottom (92);
-            S.modeLabel.setBounds (sel.removeFromTop (16));
-            S.modeBox.setBounds (sel.removeFromTop (24));
-            S.posLabel.setBounds (sel.removeFromTop (16));
-            S.posBox.setBounds (sel.removeFromTop (24));
-        }
-        const int n = (int) S.faders.size();
-        const int fw = r.getWidth() / std::max (n, 1);
-        for (int k = 0; k < n; ++k)
-        {
-            auto& f = *S.faders[(size_t) k];
-            auto c = r.withX (r.getX() + k * fw).withWidth (fw).reduced (2, 0);
-            f.name.setBounds (c.removeFromTop (18));
-            auto amounts = c.removeFromBottom (44);
-            f.main.setBounds (c);
-            f.mod.setBounds (amounts.removeFromTop (20).reduced (1, 1));
-            f.rnd.setBounds (amounts.removeFromTop (20).reduced (1, 1));
-        }
+        node (g, kSectionX[i] - kRiser, kSectionBottom);
+        node (g, kSectionX[i] + kRiser, kSectionBottom);
     }
+
+    // Bottom frame: Randomise, tempo, and the key to the two lines
+    frame (14.0f, 540.0f, 1152.0f, 48.0f, "RANDOMISE  \xc2\xb7  TEMPO");
+    label (g, "sets the echo time, modulation speed and auto-pan", font (10.5f, false, 0.3f), kTempoX, 578.0f, muted(), kTempoRoom,
+           juce::Justification::centredLeft);
+    stroke (g, run ({ { 770.0f, 559.0f }, { 806.0f, 559.0f } }));
+    stroke (g, run ({ { 770.0f, 576.0f }, { 806.0f, 576.0f } }), true);
+    const auto key = font (10.0f, false, 1.0f);
+    label (g, "MODULATION, BY EACH MOD AMOUNT", key, 818.0f, 563.0f, soft(), 340.0f, juce::Justification::centredLeft);
+    label (g, "RANDOMISE, BY EACH RND AMOUNT", key, 818.0f, 580.0f, soft(), 340.0f, juce::Justification::centredLeft);
+
+    // Notice
+    const auto small = font (10.5f);
+    label (g, "Unofficial plugin, not made, approved or supported by Befaco or by Mutable Instruments. Based on the open-source Befaco Iroi",
+           small, 590.0f, 605.0f, muted(), 1150.0f);
+    label (g, "firmware (GPL-3.0), which contains code adapted from Mutable Instruments (MIT). Do not contact Befaco about this plugin.",
+           small, 590.0f, 619.0f, muted(), 1150.0f);
 }

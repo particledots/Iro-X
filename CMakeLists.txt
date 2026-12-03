@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Iro_x VERSION 1.0.0 LANGUAGES C CXX)
+project(Iro_x VERSION 1.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -54,6 +54,16 @@ if(IROX_BUILD_PLUGIN)
     GIT_SHALLOW TRUE)
   FetchContent_MakeAvailable(JUCE)
 
+  # The window's fonts (built into the plugin so it looks and measures the same on every Mac and in the test).
+  juce_add_binary_data(IroxFonts
+    HEADER_NAME IroxFontData.h
+    NAMESPACE IroxFontData
+    SOURCES
+      assets/fonts/SpaceGrotesk-Regular.ttf
+      assets/fonts/SpaceGrotesk-Medium.ttf
+      assets/fonts/Marcellus-Regular.ttf)
+  set_target_properties(IroxFonts PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
   # Plugin formats: AU (macOS only, the priority) + VST3.
   set(FORMATS VST3)
   if(APPLE)
@@ -79,7 +89,8 @@ if(IROX_BUILD_PLUGIN)
 
   target_sources(Iro_x PRIVATE
     src/PluginProcessor.cpp
-    src/PluginEditor.cpp)
+    src/PluginEditor.cpp
+    src/Controls.cpp)
 
   target_include_directories(Iro_x PRIVATE src)
 
@@ -91,6 +102,7 @@ if(IROX_BUILD_PLUGIN)
 
   target_link_libraries(Iro_x PRIVATE
     irox_engine
+    IroxFonts
     juce::juce_audio_utils
     juce::juce_recommended_config_flags
     juce::juce_recommended_warning_flags)
@@ -103,7 +115,8 @@ if(IROX_BUILD_PLUGIN)
     target_sources(Iro_x_PluginTest PRIVATE
       tools/plugin_test/plugin_test.cpp
       src/PluginProcessor.cpp
-      src/PluginEditor.cpp)
+      src/PluginEditor.cpp
+      src/Controls.cpp)
     target_include_directories(Iro_x_PluginTest PRIVATE src)
     target_compile_definitions(Iro_x_PluginTest PRIVATE
       JUCE_WEB_BROWSER=0
@@ -111,6 +124,7 @@ if(IROX_BUILD_PLUGIN)
       IROX_VERSION_STRING="${PROJECT_VERSION}")
     target_link_libraries(Iro_x_PluginTest PRIVATE
       irox_engine
+      IroxFonts
       juce::juce_audio_utils
       juce::juce_recommended_config_flags)
   endif()
