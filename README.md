@@ -78,7 +78,7 @@ added at the end.
 ## Test history
 - Version 1.1.0 (new look), Dec 3, 2026, automatic tests in the workspace: plugin test passed, 89 checks (new: every
   control present and working, title inside its area in the drawn pixels at five window widths, every text fits, the
-  30-a-second update much lighter than drawing the whole window); engine test passed on x86. Test in Logic: to come.
+  redrawing all changing areas much lighter than drawing the whole window); engine test passed on x86. Test in Logic: to come.
 - Milestone 0, Nov 10, 2026: automatic plugin test passes (23 checks: effect type, stereo and mono layouts, audio
   unchanged at 44.1, 48 and 96 kHz, saving and loading, window drawn). 
 - Milestone 0, Nov 11, 2026: test in Logic 11.2 on the M4 Mac mini (macOS Tahoe): passed, 8 of 8 checks (install, appears and loads under Audio FX, audio unchanged, window text correct, survives save and reopen, uninstall removes it). Intel Mac not tested.

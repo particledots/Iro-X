@@ -5,7 +5,7 @@
   sound unchanged (engine, processor and parameter files untouched).
 - Faders are now knobs; the filter's place is chosen on a drawn signal path; filter Mode is a list of lamps; Mod and Rnd
   are gold bars; flow lines show what Modulation and Randomise reach. Window 1180 x 628 at 100 % (was 1180 x 560).
-- Drawing: the fixed artwork is stored as a picture; 30 times a second only the live areas are redrawn.
+- Drawing: the fixed artwork is stored as a picture; 30 times a second the window redraws only what has changed.
 - Fonts added: Space Grotesk and Marcellus (SIL Open Font License, texts in the download).
 - Plugin test extended with window checks.
 - Result: not yet tested in Logic.

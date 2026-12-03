@@ -208,10 +208,15 @@ juce::Array<juce::Rectangle<int>> IroxEditor::liveAreas()
 
 void IroxEditor::timerCallback()
 {
-    tempo = tempoText (proc.lastHostBpm());
+    // Only what has changed is redrawn. The knobs, bars, lists, names and the button redraw themselves; the tempo line
+    // is the one thing to look after here. With nothing changing, nothing is drawn.
     randomise.tick();
-    // The knobs, bars, lists and names redraw themselves when their value changes.
-    for (const auto& r : liveAreas()) board.repaint (r);
+    const auto now = tempoText (proc.lastHostBpm());
+    if (now != tempo)
+    {
+        tempo = now;
+        board.repaint (liveAreas()[1]);
+    }
 }
 
 void IroxEditor::paintLive (juce::Graphics& g)
