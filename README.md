@@ -7,9 +7,8 @@ and will be marked as modified as soon as the firmware is changed.
 Iro-x is an effect: it processes the audio of a Logic track. It makes no sound by itself and plays no notes.
 
 ## Status
-Version 1.1.0: a new look for the window ("gold sections", approved Dec 3, 2026). Only the look changed: the controls,
-their names, ranges and order, the sound and saved projects are those of 1.0.0. The automatic tests pass in the
-workspace; the test in Logic on the Intel Mac is still to come. Version 1.0.0 passed on both Macs (see Test history).
+Version 1.1.0: a new look for the window ("gold sections"). Only the look changed: the controls, their names, ranges and
+order, the sound and saved projects are those of 1.0.0. **Tested in Logic on both Macs on Dec 3, 2026: works.**
 
 ## Install
 1. Download `Iro-x-macOS` from the latest run's Artifacts (GitHub, Actions tab) and unzip it.
@@ -76,9 +75,11 @@ firmware never uses it). The parameter names and order from Milestone 1 are unch
 added at the end.
 
 ## Test history
-- Version 1.1.0 (new look), Dec 3, 2026, automatic tests in the workspace: plugin test passed, 89 checks (new: every
-  control present and working, title inside its area in the drawn pixels at five window widths, every text fits, the
-  redrawing all changing areas much lighter than drawing the whole window); engine test passed on x86. Test in Logic: to come.
+- Version 1.1.0 (new look), Dec 3, 2026, automatic tests: plugin test passed, 89 checks (new: every control present and
+  working, title inside its area in the drawn pixels at five window widths, every text fits, redrawing all changing
+  areas much lighter than drawing the whole window); engine test passed on x86 and ARM64 in the workspace; on GitHub the
+  engine and plugin tests passed on Apple silicon and on Intel through Rosetta (commit 0585d3f).
+- Version 1.1.0, Dec 3, 2026, test in Logic on BOTH Macs (M4 Mac mini and the Intel Mac): works.
 - Milestone 0, Nov 10, 2026: automatic plugin test passes (23 checks: effect type, stereo and mono layouts, audio
   unchanged at 44.1, 48 and 96 kHz, saving and loading, window drawn). 
 - Milestone 0, Nov 11, 2026: test in Logic 11.2 on the M4 Mac mini (macOS Tahoe): passed, 8 of 8 checks (install, appears and loads under Audio FX, audio unchanged, window text correct, survives save and reopen, uninstall removes it). Intel Mac not tested.

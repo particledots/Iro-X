@@ -8,7 +8,7 @@
 - Drawing: the fixed artwork is stored as a picture; 30 times a second the window redraws only what has changed.
 - Fonts added: Space Grotesk and Marcellus (SIL Open Font License, texts in the download).
 - Plugin test extended with window checks.
-- Result: not yet tested in Logic.
+- Result: works, tested in Logic on both Macs (M4 Mac mini and the Intel Mac), Dec 3, 2026.
 
 ## 1.0.0: Milestone 2 (the finished plugin)
 - Logic's tempo: the module's sync jack is replaced by a clock made from Logic's tempo and song position (one pulse
